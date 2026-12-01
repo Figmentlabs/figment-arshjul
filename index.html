@@ -64,7 +64,7 @@
   .qlabel{font-family:var(--font-d);font-size:12px;fill:var(--ink-3);font-weight:600;letter-spacing:.08em}
   .center-year{font-family:var(--font-d);font-weight:700;fill:var(--ink)}
   .center-sub{font-family:var(--font-b);fill:var(--ink-3);font-size:12px}
-  .blabel{font-family:var(--font-b);font-size:11px;font-weight:600;pointer-events:none}
+  .blabel{font-family:var(--font-b);font-size:11px;font-weight:600;pointer-events:none;fill:#f6f1ea;stroke:rgba(16,12,20,.82);stroke-width:2.2;paint-order:stroke;stroke-linejoin:round}
 
   .panel{padding:16px}
   .panel h2{font-size:15px;margin-bottom:10px}
@@ -113,6 +113,17 @@
   .sjekk-row .del:hover{color:var(--bad)}
   .sjekk-empty{color:var(--ink-3);font-size:12px;padding:2px 0}
   .rbadge{display:inline-block;font-size:10.5px;font-weight:600;letter-spacing:.03em;padding:1px 6px;border-radius:999px;border:1px solid var(--line-2);color:var(--ink-2);margin-left:6px;vertical-align:middle;white-space:nowrap}
+  .kilog{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;padding:2px}
+  .kib{max-width:88%;padding:8px 11px;border-radius:14px;font-size:13.5px;white-space:pre-wrap;line-height:1.45}
+  .kib.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink);font-weight:500}
+  .kib.ai{align-self:flex-start;background:var(--bg-2);border:1px solid var(--line);color:var(--ink)}
+  .kib.add{align-self:flex-start;background:var(--accent-soft);border:1px solid var(--line-2);color:var(--ink);font-size:12.5px;display:flex;align-items:center;gap:7px}
+  .kib.add .dot{width:7px;height:7px}
+  .kiempty{color:var(--ink-2);font-size:13px;line-height:1.5}
+  .kiempty .ex{color:var(--ink-3);font-size:12.5px;margin-top:6px}
+  .kiinput{display:flex;gap:8px;align-items:flex-end}
+  .kiinput textarea{flex:1;min-width:0;resize:vertical;max-height:140px}
+  .kiwait{font-size:12.5px;color:var(--ink-3)}
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -129,6 +140,7 @@
         <button id="viewListe" class="st" role="tab">Liste</button>
       </div>
       <select id="yearSel" aria-label="År"></select>
+      <button id="kiBtn" class="btn-ghost">✨ Beskriv</button>
       <button id="addBtn" class="btn-accent">+ Ny aktivitet</button>
       <button id="authBtn" class="btn-ghost">Logg inn</button>
     </div>
@@ -201,6 +213,22 @@
       <div class="msg" id="lgMsg"></div>
     </div>
     <div class="foot"><div style="margin-left:auto;display:flex;gap:8px"><button id="lgCancel" class="btn-ghost">Avbryt</button><button id="lgSubmit" class="btn-accent">Logg inn</button></div></div>
+  </div>
+</div>
+
+<!-- KI-assistent-modal -->
+<div class="modal-bg" id="kiBg" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="kiTitle" style="max-width:540px">
+    <div class="head"><h3 id="kiTitle">✨ Beskriv aktiviteter</h3><button class="x" id="kiClose" aria-label="Lukk">×</button></div>
+    <div class="body" style="gap:10px">
+      <div id="kiLog" class="kilog"></div>
+      <div class="kiwait" id="kiWait" hidden>Tolker …</div>
+      <div class="msg" id="kiMsg"></div>
+      <div class="kiinput">
+        <textarea id="kiText" rows="2" maxlength="2000" placeholder="F.eks. «Strategisamling i januar, og lønn hver måned den 1. med sjekkliste: fakturering, lønn, avstemming»"></textarea>
+        <button id="kiSend" class="btn-accent">Send</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -290,6 +318,11 @@ function initControls(){
   $('ansvSel').addEventListener('change',e=>{state.ansvarlig=e.target.value;render();});
   $('addBtn').addEventListener('click',()=>openForm(null));
   $('authBtn').addEventListener('click',()=>{ if(state.mode==='live') logout(); else openLogin(); });
+  $('kiBtn').addEventListener('click',openKi);
+  $('kiClose').addEventListener('click',closeKi);
+  $('kiBg').addEventListener('click',e=>{if(e.target===$('kiBg'))closeKi();});
+  $('kiSend').addEventListener('click',sendKi);
+  $('kiText').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); sendKi(); } });
   $('formClose').addEventListener('click',closeForm); $('fCancel').addEventListener('click',closeForm);
   $('formBg').addEventListener('click',e=>{if(e.target===$('formBg'))closeForm();});
   $('fSave').addEventListener('click',saveForm);
@@ -298,7 +331,7 @@ function initControls(){
   $('loginBg').addEventListener('click',e=>{if(e.target===$('loginBg'))closeLogin();});
   $('lgSubmit').addEventListener('click',login);
   $('lgPass').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeForm();closeLogin();}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeForm();closeLogin();closeKi();}});
 }
 
 /* ---------- Data ---------- */
@@ -335,6 +368,64 @@ async function logout(){ if(sb) await sb.auth.signOut(); state.mode='demo'; stat
 async function checkSession(){
   if(!sb) return;
   try{ const {data}=await sb.auth.getSession(); if(data.session && String(data.session.user.email||'').toLowerCase().endsWith(DOMAIN)){ state.mode='live'; state.email=data.session.user.email; } }catch(e){}
+}
+
+/* ---------- KI-assistent ---------- */
+function kiLogg(){ return $('kiLog'); }
+function kiTomtInnhold(){
+  kiLogg().innerHTML='<div class="kiempty">Beskriv én eller flere aktiviteter med egne ord, så tolker jeg dem og legger dem inn i årshjulet for '+state.year+'.'
+    +'<div class="ex">Eksempel: «Kundekonferanse i september med Tomas som ansvarlig. Lønn og fakturering hver måned den 1. Sommerfest i juni.»</div></div>';
+}
+function kiLeggBoble(cls,tekst){
+  const log=kiLogg(); if(log.querySelector('.kiempty')) log.innerHTML='';
+  const d=document.createElement('div'); d.className='kib '+cls;
+  if(cls==='add'){ d.innerHTML=tekst; } else { d.textContent=tekst; }
+  log.appendChild(d); log.scrollTop=log.scrollHeight; return d;
+}
+function openKi(){
+  $('kiMsg').textContent=''; $('kiMsg').className='msg'; $('kiWait').hidden=true;
+  kiTomtInnhold();
+  const live=state.mode==='live';
+  $('kiText').disabled=!live; $('kiSend').disabled=!live;
+  if(!live){ kiLogg().innerHTML='<div class="kiempty">Logg inn med en '+DOMAIN+'-konto for å bruke KI-assistenten. Da tolkes teksten og aktivitetene lagres i Supabase.</div>'; }
+  $('kiBg').hidden=false; if(live) setTimeout(()=>$('kiText').focus(),30);
+}
+function closeKi(){ $('kiBg').hidden=true; }
+async function sendKi(){
+  if(state.mode!=='live' || !sb) return;
+  const ta=$('kiText'); const tekst=ta.value.trim();
+  const m=$('kiMsg'); m.className='msg'; m.textContent='';
+  if(!tekst) return;
+  kiLeggBoble('me',tekst); ta.value='';
+  $('kiSend').disabled=true; ta.disabled=true; $('kiWait').hidden=false;
+  try{
+    const eksisterende=state.items.map(i=>({tittel:i.tittel,start_maned:i.start_maned,slutt_maned:i.slutt_maned,kategori:i.kategori}));
+    const {data,error}=await sb.functions.invoke('arshjul-tolk',{ body:{ tekst, ar:state.year, eksisterende } });
+    if(error){
+      // Prøv å lese feilmeldingen fra funksjonen (f.eks. 403 ved manglende innlogging)
+      let detalj=''; try{ detalj=(await error.context.json()).feil||''; }catch(e){}
+      throw new Error(detalj||error.message);
+    }
+    const akt=Array.isArray(data.aktiviteter)?data.aktiviteter:[];
+    if(data.kommentar) kiLeggBoble('ai',data.kommentar);
+    if(!akt.length){ if(!data.kommentar) kiLeggBoble('ai','Fant ingen aktiviteter å legge inn. Prøv å beskrive det mer konkret.'); }
+    else {
+      let lagtInn=0;
+      for(const a of akt){
+        const rad={ ar:state.year, tittel:a.tittel, kategori:a.kategori, start_maned:a.start_maned, slutt_maned:a.slutt_maned, ansvarlig:a.ansvarlig||null, beskrivelse:null, gjentakelse:a.gjentakelse||'ingen', dag:(a.dag??null), rutine:a.rutine||null, sjekkliste:Array.isArray(a.sjekkliste)?a.sjekkliste:[] };
+        const res=await sb.from('arshjul').insert({...rad,opprettet_av:state.email});
+        if(res.error){ kiLeggBoble('ai','Kunne ikke lagre «'+a.tittel+'»: '+res.error.message); continue; }
+        lagtInn++;
+        const gj=gjTekst(a.gjentakelse); const sp=(a.sjekkliste&&a.sjekkliste.length)?' · ✓ '+a.sjekkliste.length:'';
+        kiLeggBoble('add','<span class="dot" style="background:'+katFarge(a.kategori)+'"></span><span>La til <b>'+esc(a.tittel)+'</b> · '+esc(periode(rad))+(gj?' · '+esc(gj):'')+(a.ansvarlig?' · '+esc(a.ansvarlig):'')+sp+'</span>');
+      }
+      if(lagtInn) await load();
+    }
+  }catch(e){
+    m.className='msg err'; m.textContent=(e&&e.message)?e.message:'Noe gikk galt. Prøv igjen.';
+  }finally{
+    $('kiWait').hidden=true; $('kiSend').disabled=false; ta.disabled=false; ta.focus();
+  }
 }
 
 /* ---------- Skjema ---------- */
@@ -477,11 +568,16 @@ function renderWheel(vis){
     const g=el('g',{class:'seg'});
     g.appendChild(el('path',{d:bandPath(r1,r2,a1,a2),fill:col,'fill-opacity':.85,stroke:'var(--bg-2)','stroke-width':1.5}));
     const span=a2-a1, rmid=(r1+r2)/2;
-    if(span>=22){
+    // Vis tittel bare når den får plass inne i båndet (både på tvers og langs buen),
+    // og korter den av til det som faktisk får plass – så den aldri renner ut på bakgrunnen.
+    const arcLen=(span*Math.PI/180)*rmid;
+    const maxCh=Math.floor(arcLen/(11*0.6));
+    if((r2-r1)>=12 && maxCh>=3){
       const amid=(a1+a2)/2; const [tx,ty]=polar(rmid,amid);
       const rot=amid>180?amid+90:amid-90;
-      const lab=it.tittel.length>18?it.tittel.slice(0,17)+'…':it.tittel;
-      g.appendChild(el('text',{x:tx,y:ty,'text-anchor':'middle','dominant-baseline':'middle',class:'blabel',fill:'#141018',transform:`rotate(${rot} ${tx} ${ty})`},lab));
+      let lab=it.tittel;
+      if(lab.length>maxCh) lab=lab.slice(0,Math.max(1,maxCh-1))+'…';
+      g.appendChild(el('text',{x:tx,y:ty,'text-anchor':'middle','dominant-baseline':'middle',class:'blabel',transform:`rotate(${rot} ${tx} ${ty})`},lab));
     }
     g.addEventListener('click',()=>openForm(it));
     const gj=gjTekst(it.gjentakelse);
